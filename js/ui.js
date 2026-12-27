@@ -27,7 +27,7 @@ try {
 if (!window.HoshiRules) throw new Error('js/rules.js was not loaded');
 if (!window.HoshiCPU) throw new Error('ai/cpu.js was not loaded');
 
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.10.1';
 if (!window.HoshiPlayers) throw new Error('js/players.js was not loaded');
 if (!window.HoshiRecord) throw new Error('js/record.js was not loaded');
 const Rules = window.HoshiRules;
@@ -61,9 +61,10 @@ let session = 0;            // 対局の番号。止めた対局の返事を捨�
 let thinking = false;
 let loading = false;
 
-// AI対局の組
-const slots = [{ code: null, fileName: '' }, { code: null, fileName: '' }];   // 読み込んだファイル [枠1, 枠2]
-let match = null;           // { total, played, results: [], entries: [枠1, 枠2] }
+// AI対局
+const slots = [{ code: null, fileName: '' }, { code: null, fileName: '' }];   // 読み込んだファイル [黒の枠, 白の枠]
+let isAiMatch = false;
+const results = [];          // 終わったAI対局 (ページを開いている間だけ残る)
 
 function isHumanMode() { return gameMode.startsWith('human-'); }
 function isHumanTurn() { return isHumanMode() && !loading && !game.result && game.turn === humanColor; }
@@ -339,11 +340,9 @@ function play(move) {
 function finishGame() {
   stopPlayers();
   refresh();
-  if (!match) return;
-  match.results.push({ game, names: names.slice(), startedAt });
-  match.played++;
+  if (!isAiMatch) return;
+  results.push({ game, names: names.slice(), startedAt });
   renderResults();
-  if (match.played < match.total) nextTimer = setTimeout(playMatchGame, 2500);
 }
 
 // 反則、時間切れ、エラーによる負け
@@ -383,16 +382,12 @@ function scheduleAi(ms) {
   nextTimer = setTimeout(aiTurn, ms);
 }
 
-// 枠の選択を読み取る。2局セットの途中で設定を変えられても、始めたときの内容で打つ
-function readEntry(slot) {
+// 枠の選択から対局者を作る。枠0は黒、枠1は白 (Human vs AI file では枠0だけを使う)
+function makePlayer(slot) {
   const choice = gameMode === 'human-file' ? 'file' : document.getElementById(`sel-ai-${slot}`).value;
-  if (choice === 'file' && !slots[slot].code) throw new Error(`Choose a file for ${gameMode === 'human-file' ? 'the AI' : 'AI ' + (slot + 1)} first.`);
-  return Object.assign({ choice }, slots[slot]);
-}
-
-function makePlayer(entry) {
-  return entry.choice === 'file' ? window.HoshiPlayers.external(entry.code, entry.fileName, APP_VERSION)
-                                 : window.HoshiPlayers.builtin(entry.choice, APP_VERSION);
+  if (choice !== 'file') return window.HoshiPlayers.builtin(choice, APP_VERSION);
+  if (!slots[slot].code) throw new Error(`Choose a file for ${gameMode === 'human-file' ? 'the AI' : slot === 0 ? 'Black' : 'White'} first.`);
+  return window.HoshiPlayers.external(slots[slot].code, slots[slot].fileName, APP_VERSION);
 }
 
 // 新しい1局を始める。newPlayers は [黒, 白]
@@ -419,18 +414,9 @@ function beginGame(newPlayers) {
     if (s !== session) return;
     stopPlayers();
     players = [null, null];
-    match = null;
     loading = true;   // 次に Start するまで、盤は触れない
     setStatusText(`⛔ Could not load ${e.color === BLACK ? 'Black' : 'White'} AI: ${e.detail}`);
   });
-}
-
-// 1局目は枠1が黒、2局目は枠2が黒
-function playMatchGame() {
-  nextTimer = null;
-  const first = match.played % 2;
-  const next = [makePlayer(match.entries[first]), makePlayer(match.entries[1 - first])];
-  beginGame(next);
 }
 
 function startGame() {
@@ -438,23 +424,20 @@ function startGame() {
   gameMode   = document.getElementById('sel-mode').value;
   humanColor = parseInt(document.getElementById('sel-color').value, 10);
   timeLimitMs = parseInt(document.getElementById('sel-time').value, 10) * 1000;
-  match = null;
+  isAiMatch = gameMode === 'ai-match';
   try {
-    if (gameMode === 'ai-match') {
-      match = { total: parseInt(document.getElementById('sel-games').value, 10), played: 0, results: [], entries: [readEntry(0), readEntry(1)] };
-      playMatchGame();
+    if (isAiMatch) {
+      beginGame([makePlayer(0), makePlayer(1)]);
     } else {
-      const ai = gameMode === 'human-file' ? makePlayer(readEntry(0)) : window.HoshiPlayers.builtin(gameMode.slice('human-'.length), APP_VERSION);
+      const ai = gameMode === 'human-file' ? makePlayer(0) : window.HoshiPlayers.builtin(gameMode.slice('human-'.length), APP_VERSION);
       beginGame(humanColor === BLACK ? [null, ai] : [ai, null]);
     }
   } catch (e) {
-    match = null;
     players = [null, null];
     game = Rules.createGame(); lastMove = null; loading = true;
     refresh();
     setStatusText('⛔ ' + e.message);
   }
-  renderResults();
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -466,10 +449,11 @@ function updateModeUI() {
   show('row-color', mode !== 'ai-match');
   show('ai-card', mode === 'ai-match' || mode === 'human-file');
   show('ai-slot-1', mode === 'ai-match');
-  show('row-games', mode === 'ai-match');
+  show('row-swap', mode === 'ai-match');
+  document.getElementById('label-ai-0').textContent = mode === 'human-file' ? 'AI file:' : '⚫ Black:';
   for (const slot of [0, 1]) {
     const isFile = mode === 'human-file' || document.getElementById(`sel-ai-${slot}`).value === 'file';
-    show(`row-ai-choice-${slot}`, mode === 'ai-match');
+    show(`sel-ai-${slot}`, mode === 'ai-match');
     show(`row-ai-file-${slot}`, isFile);
   }
 }
@@ -479,20 +463,31 @@ for (const slot of [0, 1]) {
   document.getElementById(`file-ai-${slot}`).addEventListener('change', e => {
     const file = e.target.files[0];
     if (!file) return;
-    const label = document.getElementById(`name-ai-${slot}`);
     file.text().then(code => {
       slots[slot] = { code, fileName: file.name };
-      label.textContent = '✅ ' + file.name;
-    }, () => { label.textContent = '⛔ Could not read this file.'; });
+      showFileName(slot);
+    }, () => { document.getElementById(`name-ai-${slot}`).textContent = '⛔ Could not read this file.'; });
   });
 }
 document.getElementById('sel-mode').addEventListener('change', updateModeUI);
 
+function showFileName(slot) {
+  document.getElementById(`name-ai-${slot}`).textContent = slots[slot].code ? '✅ ' + slots[slot].fileName : '';
+}
+
+// 黒と白のAIを入れ替える。打っている途中の対局には影響しない
+document.getElementById('btn-swap').addEventListener('click', () => {
+  const a = document.getElementById('sel-ai-0'), b = document.getElementById('sel-ai-1');
+  [a.value, b.value] = [b.value, a.value];
+  slots.reverse();
+  for (const slot of [0, 1]) { document.getElementById(`file-ai-${slot}`).value = ''; showFileName(slot); }
+  updateModeUI();
+});
+
 function renderResults() {
   const box = document.getElementById('match-results');
   box.textContent = '';
-  if (!match) return;
-  match.results.forEach((r, i) => {
+  results.forEach((r, i) => {
     const row = document.createElement('div');
     row.className = 'setting-row';
     const text = document.createElement('span');
