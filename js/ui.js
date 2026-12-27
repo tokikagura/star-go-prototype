@@ -27,7 +27,8 @@ try {
 if (!window.HoshiRules) throw new Error('js/rules.js was not loaded');
 if (!window.HoshiCPU) throw new Error('ai/cpu.js was not loaded');
 
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
+if (!window.HoshiRecord) throw new Error('js/record.js was not loaded');
 const Rules = window.HoshiRules;
 const { SIZE, BLACK, WHITE, EMPTY } = Rules;
 const CELL      = 52;
@@ -45,6 +46,7 @@ canvas.height = CANVAS_PX;
 let game = Rules.createGame();   // 局面はすべてここ。書き換えは play() だけが行う
 let lastMove = null;
 let gameMode = 'human-expert';
+let startedAt = new Date();
 let humanColor = BLACK;
 let starPending = false;
 let pendingStarColor = null;
@@ -367,6 +369,7 @@ function startGame() {
   humanColor = parseInt(document.getElementById('sel-color').value, 10);
   const starExpiry = parseInt(document.querySelector('input[name=expire]:checked').value, 10);
 
+  startedAt = new Date();
   game = Rules.createGame({ starExpiry });
   lastMove = null; starPending = false; pendingStarColor = null;
   hidePicker(); refresh();
@@ -375,73 +378,59 @@ function startGame() {
 }
 
 // ═══════════════════════════════════════════════════════════
-//  棋譜 (SGF)
+//  棋譜 (作り方は record.js)
 // ═══════════════════════════════════════════════════════════
-function toSGFCoord(x, y) { return String.fromCharCode(97 + x) + String.fromCharCode(97 + y); }
-
-function buildSGF() {
-  const expireLabel = ['No Expiry', 'Locked at Empty<=25', 'Locked after Pass'][game.starExpiry];
-  const modeLabel = { 'human-expert': 'Human vs Expert', 'human-advanced': 'Human vs Advanced', 'human-classic': 'Human vs Classic' }[gameMode] || 'CPU Match';
-  let sgf = `(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[0]AP[Hoshigo:${APP_VERSION}]C[星囲碁 / Hoshi Go Test Type v${APP_VERSION}. Rules: ${Rules.RULES_VERSION}. Mode: ${modeLabel}. StarExpire: ${expireLabel}.]`;
-  for (const e of game.log) {
-    const name = e.player === BLACK ? 'Black' : 'White';
-    const token = (e.type === 'star' ? e.color : e.player) === BLACK ? 'B' : 'W';
-    if (e.type === 'pass') sgf += `;${token}[]C[${name} Pass]`;
-    else if (e.type === 'resign') sgf += `;${token}[]C[${name} Resigned]`;
-    else {
-      sgf += `;${token}[${toSGFCoord(e.x, e.y)}]`;
-      if (e.type === 'star') sgf += `C[Star Stone Used: Player=${name} / Color=${e.color === BLACK ? 'Black' : 'White'}]`;
-    }
-  }
-  return sgf + ')';
+function playerNames() {
+  if (gameMode === 'cpu-advanced-expert') return { black: 'CPU Advanced', white: 'CPU Expert' };
+  const level = gameMode.slice('human-'.length);
+  const cpu = 'CPU ' + level[0].toUpperCase() + level.slice(1);
+  return humanColor === BLACK ? { black: 'Human', white: cpu } : { black: cpu, white: 'Human' };
 }
 
-function setSGFMsg(msg, isError) {
-  const el = document.getElementById('sgf-msg');
-  if (el) { el.textContent = msg; el.style.color = isError ? '#f66' : '#80c080'; }
+function buildRecord() {
+  const names = playerNames();
+  const info = { black: names.black, white: names.white, app: APP_VERSION, date: startedAt };
+  const isSGF = document.getElementById('sel-record').value === 'sgf';
+  const p = n => String(n).padStart(2, '0');
+  const stamp = `${startedAt.getFullYear()}${p(startedAt.getMonth() + 1)}${p(startedAt.getDate())}_${p(startedAt.getHours())}${p(startedAt.getMinutes())}`;
+  return {
+    text: isSGF ? window.HoshiRecord.toSGF(game, info) : window.HoshiRecord.toText(game, info),
+    name: `Hoshigo_${stamp}_${names.black}-${names.white}`.replace(/ /g, '_') + (isSGF ? '.sgf' : '.hgpn.txt')
+  };
 }
 
-function showSGFPreview(sgf) {
-  const ta = document.getElementById('sgf-preview');
-  if (ta) { ta.value = sgf; ta.classList.add('visible'); }
+function setRecordMsg(msg, isError) {
+  const el = document.getElementById('record-msg');
+  el.textContent = msg; el.style.color = isError ? '#f66' : '#80c080';
 }
 
-document.getElementById('btn-sgf-gen').addEventListener('click', () => {
-  if (game.log.length === 0) { setSGFMsg('No moves recorded.', true); return; }
-  const sgf = buildSGF(); showSGFPreview(sgf); setSGFMsg('SGF generated.', false);
+// 棋譜を作って表示する。まだ1手もなければ null
+function showRecord() {
+  if (game.log.length === 0) { setRecordMsg('No moves recorded.', true); return null; }
+  const rec = buildRecord();
+  const ta = document.getElementById('record-preview');
+  ta.value = rec.text; ta.classList.add('visible');
+  setRecordMsg(game.result ? 'Record generated.' : 'Record generated (game not finished).', false);
+  return rec;
+}
+
+document.getElementById('btn-rec-gen').addEventListener('click', showRecord);
+document.getElementById('btn-rec-copy').addEventListener('click', () => {
+  const rec = showRecord();
+  if (!rec) return;
+  const failed = () => setRecordMsg('Could not copy. Long press the text below to copy.', true);
+  if (!navigator.clipboard || !navigator.clipboard.writeText) { failed(); return; }
+  navigator.clipboard.writeText(rec.text).then(() => setRecordMsg('✅ Copied to clipboard.', false), failed);
 });
-
-document.getElementById('btn-sgf-copy').addEventListener('click', () => {
-  if (game.log.length === 0) { setSGFMsg('No moves recorded.', true); return; }
-  const sgf = buildSGF(); showSGFPreview(sgf);
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(sgf).then(() => setSGFMsg('✅ SGF copied to clipboard.', false));
-  }
-});
-
-document.getElementById('btn-sgf-dl').addEventListener('click', () => {
-  if (game.log.length === 0) { setSGFMsg('No moves recorded.', true); return; }
-  const sgf = buildSGF();
-  showSGFPreview(sgf);
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(sgf).catch(err => {});
-  }
-
-  try {
-    const blob = new Blob([sgf], { type: 'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Hoshigo_${new Date().toISOString().slice(0,10).replace(/-/g,'')}.sgf`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setSGFMsg('✅ Download started (also copied to clipboard).', false);
-  } catch (error) {
-    setSGFMsg('🔒 Clipboard fallback activated.', false);
-  }
+document.getElementById('btn-rec-dl').addEventListener('click', () => {
+  const rec = showRecord();
+  if (!rec) return;
+  const url = URL.createObjectURL(new Blob([rec.text], { type: 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = rec.name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  setRecordMsg('✅ Download started.', false);
 });
 
 // ═══════════════════════════════════════════════════════════
