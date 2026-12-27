@@ -27,7 +27,7 @@ try {
 if (!window.HoshiRules) throw new Error('js/rules.js was not loaded');
 if (!window.HoshiCPU) throw new Error('ai/cpu.js was not loaded');
 
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 const Rules = window.HoshiRules;
 const { SIZE, BLACK, WHITE, EMPTY } = Rules;
 const CELL      = 52;
@@ -48,8 +48,10 @@ let gameMode = 'human-expert';
 let humanColor = BLACK;
 let starPending = false;
 let pendingStarColor = null;
-let cpuTimer = null;
 let cpuTimeout = null;
+let cpuWorker = null;
+let cpuRequestId = 0;      // 古い返事を捨てるための番号
+let cpuThinking = false;
 
 function isHumanMode() { return gameMode.startsWith('human-'); }
 function isHumanTurn() { return isHumanMode() && !game.result && game.turn === humanColor; }
@@ -274,17 +276,25 @@ const ILLEGAL_TEXT = {
   'star-expired': 'Star Stones are locked now.'
 };
 
+function refreshStatus() {
+  if (game.result) setStatus(`🏁 Game Over — ${resultText(game.result)}`);
+  else if (cpuThinking) setStatus(`<span>${game.turn === BLACK ? 'Black' : 'White'}</span> is thinking…`);
+  else setStatus(currentPlayerLabel());
+}
+
 function refresh() {
-  drawBoard(); updateStarPanel(); renderLog(); updateStats();
-  setStatus(game.result ? `🏁 Game Over — ${resultText(game.result)}` : currentPlayerLabel());
+  drawBoard(); updateStarPanel(); renderLog(); updateStats(); refreshStatus();
 }
 
 // ═══════════════════════════════════════════════════════════
 //  対局の進行
 // ═══════════════════════════════════════════════════════════
-function stopTimers() {
-  if (cpuTimer) { clearInterval(cpuTimer); cpuTimer = null; }
+// CPUの予定と考え中の計算を、すべて止める
+function stopCpu() {
   if (cpuTimeout) { clearTimeout(cpuTimeout); cpuTimeout = null; }
+  cpuRequestId++;
+  if (cpuThinking && cpuWorker) { cpuWorker.terminate(); cpuWorker = null; }
+  cpuThinking = false;
 }
 
 // 手を進める唯一の入口。人間の手もCPUの手も、必ず審判を通る。
@@ -302,7 +312,7 @@ function play(move) {
     lastMove = { x: move.x, y: move.y };
     playStoneSound(move.type === 'star' ? move.color : player, move.type === 'star');
   }
-  if (game.result) stopTimers();
+  if (game.result) stopCpu();
   refresh();
   return true;
 }
@@ -314,9 +324,35 @@ function cpuLevelForTurn() {
 
 function cpuTurn() {
   cpuTimeout = null;
-  if (game.result) return;
+  if (game.result || cpuThinking) return;
   const level = cpuLevelForTurn();
-  if (level) play(window.HoshiCPU.decide(level, game));
+  if (!level) return;
+  const id = ++cpuRequestId;
+  cpuThinking = true;
+  refreshStatus();
+
+  const finish = move => {
+    if (id !== cpuRequestId) return;   // リセットなどで不要になった返事
+    cpuThinking = false;
+    play(move);
+    if (!isHumanMode()) scheduleCpu(300);
+  };
+  // 裏で動かせない環境 (ファイルを直接開いた場合など) では、画面側で考える
+  const thinkHere = () => {
+    if (id !== cpuRequestId) return;
+    cpuWorker = null;
+    setTimeout(() => { if (id === cpuRequestId) finish(window.HoshiCPU.decide(level, game)); }, 30);
+  };
+
+  try {
+    if (!cpuWorker) cpuWorker = new Worker(`js/ai-worker.js?v=${APP_VERSION}`);
+    cpuWorker.onmessage = e => {
+      if (e.data.id !== id) return;
+      if (e.data.error) thinkHere(); else finish(e.data.move);
+    };
+    cpuWorker.onerror = e => { e.preventDefault(); thinkHere(); };
+    cpuWorker.postMessage({ id, level, state: game });
+  } catch (err) { thinkHere(); }
 }
 
 function scheduleCpu(ms) {
@@ -326,7 +362,7 @@ function scheduleCpu(ms) {
 }
 
 function startGame() {
-  stopTimers();
+  stopCpu();
   gameMode   = document.getElementById('sel-mode').value;
   humanColor = parseInt(document.getElementById('sel-color').value, 10);
   const starExpiry = parseInt(document.querySelector('input[name=expire]:checked').value, 10);
@@ -335,8 +371,7 @@ function startGame() {
   lastMove = null; starPending = false; pendingStarColor = null;
   hidePicker(); refresh();
 
-  if (!isHumanMode()) cpuTimer = setInterval(cpuTurn, 500);
-  else if (humanColor === WHITE) scheduleCpu(300);
+  if (!isHumanMode() || humanColor === WHITE) scheduleCpu(300);
 }
 
 // ═══════════════════════════════════════════════════════════
