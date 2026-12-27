@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  星囲碁 / Hoshi Go Test Type v1.9.1
+  星囲碁 / Hoshi Go Test Type v1.9.2
   Concept & Design: 刻神楽 (_tokikagura)
   Implementation support: AI-assisted prototyping
   
@@ -13,14 +13,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>星囲碁 | Hoshi Go Test Type v1.9.1</title>
-  <link rel="stylesheet" href="css/style.css?v=1.9.1">
+  <title>星囲碁 | Hoshi Go Test Type v1.9.2</title>
+  <link rel="stylesheet" href="css/style.css?v=1.9.2">
 </head>
 <body>
 <div id="app">
 
   <!-- Test Type Header Designation -->
-  <div id="title-bar">★ 星囲碁 | Hoshi Go v1.9.1</div>
+  <div id="title-bar">★ 星囲碁 | Hoshi Go v1.9.2</div>
   <div id="test-version-tag">⚠️ Early Test Version. AI is being improved. Feedback welcome.</div>
 
   <!-- Game Status -->
@@ -118,18 +118,23 @@
         <div id="move-log"></div>
       </div>
 
-      <!-- SGF Export Panel -->
+      <!-- Game Record Panel -->
       <div class="card">
-        <h2>SGF Export</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <button class="action" id="btn-sgf-gen">Generate SGF</button>
-          <button class="action" id="btn-sgf-copy">Copy SGF</button>
-          <button class="action" id="btn-sgf-dl">Download SGF</button>
+        <h2>Game Record</h2>
+        <div class="setting-row">
+          <label for="sel-record">Format:</label>
+          <select id="sel-record">
+            <option value="text" selected>Text (.hgpn.txt)</option>
+            <option value="sgf">SGF (.sgf)</option>
+          </select>
         </div>
-        <div id="sgf-msg" style="font-size:0.78rem;color:#80c080;min-height:1.4em;margin-bottom:4px;"></div>
-        <textarea id="sgf-preview" readonly
-          placeholder="SGF data will be generated here. Long press to select all and copy."
-        ></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
+          <button class="action" id="btn-rec-gen">Show</button>
+          <button class="action" id="btn-rec-copy">Copy</button>
+          <button class="action" id="btn-rec-dl">Download</button>
+        </div>
+        <div id="record-msg" style="font-size:0.78rem;color:#80c080;min-height:1.4em;margin-bottom:4px;"></div>
+        <textarea id="record-preview" readonly></textarea>
       </div>
 
     </div><!-- /detail-content -->
@@ -148,9 +153,10 @@
   <button id="star-pick-cancel">Cancel</button>
 </div>
 
-<!-- 読み込む順番: 審判 → CPU → 画面 -->
-<script src="js/rules.js?v=1.9.1"></script>
-<script src="ai/cpu.js?v=1.9.1"></script>
-<script src="js/ui.js?v=1.9.1"></script>
+<!-- 読み込む順番: 審判 → 棋譜 → CPU → 画面 -->
+<script src="js/rules.js?v=1.9.2"></script>
+<script src="js/record.js?v=1.9.2"></script>
+<script src="ai/cpu.js?v=1.9.2"></script>
+<script src="js/ui.js?v=1.9.2"></script>
 </body>
 </html>
