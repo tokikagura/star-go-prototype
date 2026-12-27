@@ -13,6 +13,7 @@
 const Rules = typeof module !== 'undefined' && module.exports ? require('./rules.js') : root.HoshiRules;
 const { SIZE, BLACK, WHITE } = Rules;
 const EXPIRY = ['none', 'empty-25', 'first-pass'];
+const FORFEITS = ['illegal-move', 'timeout', 'ai-error'];   // 審判の外で決まる負け
 const letter = c => (c === BLACK ? 'B' : 'W');
 const colorName = c => (c === BLACK ? 'Black' : 'White');
 const pad = n => String(n).padStart(2, '0');
@@ -47,6 +48,7 @@ function toText(game, info) {
     ['StarExpiry', EXPIRY[game.starExpiry]],
     ['Winner', r.winner], ['Score', r.score], ['Reason', r.reason], ['Moves', game.moveCount]
   ];
+  if (game.result && game.result.detail) tags.push(['Detail', game.result.detail]);
   return tags.map(([k, v]) => `[${k} "${clean(v)}"]`).join('\n') + '\n\n' +
          game.log.map(moveText).join('\n') + '\n';
 }
@@ -57,7 +59,7 @@ function toSGF(game, info) {
   const r = game.result;
   let re = '';
   if (r) re = r.winner === null ? 'RE[0]' :
-    `RE[${letter(r.winner)}+${r.score ? Math.abs(r.score.black - r.score.white) : 'R'}]`;
+    `RE[${letter(r.winner)}+${r.score ? Math.abs(r.score.black - r.score.white) : r.reason === 'resign' ? 'R' : r.reason === 'timeout' ? 'T' : 'F'}]`;
   let sgf = `(;GM[1]FF[4]CA[UTF-8]SZ[${SIZE}]KM[0]RU[Hoshi Go ${Rules.RULES_VERSION}]AP[Hoshigo:${info.app}]` +
             `DT[${dateText(info.date)}]PB[${esc(info.black)}]PW[${esc(info.white)}]${re}` +
             `C[Hoshi Go. StarExpiry: ${EXPIRY[game.starExpiry]}.${r ? ` Reason: ${r.reason}.` : ' Unfinished.'}]`;
@@ -100,6 +102,11 @@ function replay(text) {
     if (!r.ok) return fail(`illegal (${r.reason}): ${line}`);
     game = r.state;
     if (moveText(game.log[game.log.length - 1]) !== line) return fail(`captures do not match: ${line}`);
+  }
+  if (FORFEITS.includes(tags.Reason)) {
+    if (game.result) return fail('the game was already over');
+    if (tags.Winner !== colorName(1 - game.turn) || tags.Score !== 'none') return fail('forfeit result does not match');
+    game = Object.assign({}, game, { result: { reason: tags.Reason, winner: 1 - game.turn, score: null, detail: tags.Detail || '' } });
   }
   const t = resultTags(game);
   if (t.winner !== tags.Winner || t.score !== tags.Score || t.reason !== tags.Reason || String(game.moveCount) !== tags.Moves) {

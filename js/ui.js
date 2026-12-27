@@ -27,7 +27,8 @@ try {
 if (!window.HoshiRules) throw new Error('js/rules.js was not loaded');
 if (!window.HoshiCPU) throw new Error('ai/cpu.js was not loaded');
 
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.10.0';
+if (!window.HoshiPlayers) throw new Error('js/players.js was not loaded');
 if (!window.HoshiRecord) throw new Error('js/record.js was not loaded');
 const Rules = window.HoshiRules;
 const { SIZE, BLACK, WHITE, EMPTY } = Rules;
@@ -50,13 +51,22 @@ let startedAt = new Date();
 let humanColor = BLACK;
 let starPending = false;
 let pendingStarColor = null;
-let cpuTimeout = null;
-let cpuWorker = null;
-let cpuRequestId = 0;      // 古い返事を捨てるための番号
-let cpuThinking = false;
+
+// 対局者 [黒, 白]。null は人間
+let players = [null, null];
+let names = ['Human', 'CPU Expert'];
+let timeLimitMs = 5000;
+let nextTimer = null;
+let session = 0;            // 対局の番号。止めた対局の返事を捨てるために使う
+let thinking = false;
+let loading = false;
+
+// AI対局の組
+const slots = [{ code: null, fileName: '' }, { code: null, fileName: '' }];   // 読み込んだファイル [枠1, 枠2]
+let match = null;           // { total, played, results: [], entries: [枠1, 枠2] }
 
 function isHumanMode() { return gameMode.startsWith('human-'); }
-function isHumanTurn() { return isHumanMode() && !game.result && game.turn === humanColor; }
+function isHumanTurn() { return isHumanMode() && !loading && !game.result && game.turn === humanColor; }
 function starMoveNo(player) {
   const e = game.log.find(e => e.type === 'star' && e.player === player);
   return e ? e.no : null;
@@ -262,10 +272,14 @@ function renderLog() {
   el.scrollTop = el.scrollHeight;
 }
 
+const FORFEIT_TEXT = { 'illegal-move': 'made an illegal move', 'timeout': 'ran out of time', 'ai-error': 'AI stopped with an error' };
+
 function resultText(r) {
-  if (r.reason === 'resign') return `${r.winner === BLACK ? 'Black' : 'White'} wins by resignation`;
+  const win = r.winner === BLACK ? 'Black' : 'White', lose = r.winner === BLACK ? 'White' : 'Black';
+  if (r.reason === 'resign') return `${win} wins by resignation`;
+  if (FORFEIT_TEXT[r.reason]) return `${win} wins. ${lose} ${FORFEIT_TEXT[r.reason]} (${r.detail})`;
   const head = r.reason === 'move-limit' ? `${Rules.MAX_MOVES}-move limit` : 'Both passed';
-  const tail = r.winner === null ? 'Draw!' : `🏆 ${r.winner === BLACK ? 'Black' : 'White'} wins!`;
+  const tail = r.winner === null ? 'Draw!' : `🏆 ${win} wins!`;
   return `${head} (Black: ${r.score.black} | White: ${r.score.white}). ${tail}`;
 }
 
@@ -278,9 +292,12 @@ const ILLEGAL_TEXT = {
   'star-expired': 'Star Stones are locked now.'
 };
 
+// AIの名前やエラー文が入るので、HTMLとしてではなく文字として表示する
+function setStatusText(msg) { document.getElementById('status-bar').textContent = msg; }
+
 function refreshStatus() {
-  if (game.result) setStatus(`🏁 Game Over — ${resultText(game.result)}`);
-  else if (cpuThinking) setStatus(`<span>${game.turn === BLACK ? 'Black' : 'White'}</span> is thinking…`);
+  if (game.result) setStatusText(`🏁 Game Over — ${resultText(game.result)}`);
+  else if (thinking) setStatus(`<span>${game.turn === BLACK ? 'Black' : 'White'}</span> is thinking…`);
   else setStatus(currentPlayerLabel());
 }
 
@@ -291,12 +308,13 @@ function refresh() {
 // ═══════════════════════════════════════════════════════════
 //  対局の進行
 // ═══════════════════════════════════════════════════════════
-// CPUの予定と考え中の計算を、すべて止める
-function stopCpu() {
-  if (cpuTimeout) { clearTimeout(cpuTimeout); cpuTimeout = null; }
-  cpuRequestId++;
-  if (cpuThinking && cpuWorker) { cpuWorker.terminate(); cpuWorker = null; }
-  cpuThinking = false;
+// 予定と考え中の計算を、すべて止める
+function stopPlayers() {
+  session++;
+  if (nextTimer) { clearTimeout(nextTimer); nextTimer = null; }
+  for (const p of players) if (p) p.stop();
+  thinking = false;
+  loading = false;
 }
 
 // 手を進める唯一の入口。人間の手もCPUの手も、必ず審判を通る。
@@ -314,88 +332,202 @@ function play(move) {
     lastMove = { x: move.x, y: move.y };
     playStoneSound(move.type === 'star' ? move.color : player, move.type === 'star');
   }
-  if (game.result) stopCpu();
-  refresh();
+  if (game.result) finishGame(); else refresh();
   return true;
 }
 
-function cpuLevelForTurn() {
-  if (gameMode === 'cpu-advanced-expert') return game.turn === BLACK ? 'advanced' : 'expert';
-  return game.turn === humanColor ? null : gameMode.slice('human-'.length);
+function finishGame() {
+  stopPlayers();
+  refresh();
+  if (!match) return;
+  match.results.push({ game, names: names.slice(), startedAt });
+  match.played++;
+  renderResults();
+  if (match.played < match.total) nextTimer = setTimeout(playMatchGame, 2500);
 }
 
-function cpuTurn() {
-  cpuTimeout = null;
-  if (game.result || cpuThinking) return;
-  const level = cpuLevelForTurn();
-  if (!level) return;
-  const id = ++cpuRequestId;
-  cpuThinking = true;
+// 反則、時間切れ、エラーによる負け
+function forfeit(player, reason, detail) {
+  game = Object.assign({}, game, { result: { reason, winner: 1 - player, score: null, detail: String(detail || '').slice(0, 120) } });
+  finishGame();
+}
+
+function aiTurn() {
+  nextTimer = null;
+  const player = game.turn, ai = players[player];
+  if (game.result || thinking || !ai) return;
+  const s = session;
+  thinking = true;
   refreshStatus();
-
-  const finish = move => {
-    if (id !== cpuRequestId) return;   // リセットなどで不要になった返事
-    cpuThinking = false;
+  ai.think(game, timeLimitMs).then(move => {
+    if (s !== session) return;
+    thinking = false;
+    const check = Rules.checkMove(game, move);
+    if (!check.ok) {
+      const at = move && Number.isInteger(move.x) && Number.isInteger(move.y) && move.x >= 0 && move.x < SIZE && move.y >= 0 && move.y < SIZE;
+      forfeit(player, 'illegal-move', check.reason + (at ? ' at ' + Rules.coordName(move.x, move.y) : ''));
+      return;
+    }
     play(move);
-    if (!isHumanMode()) scheduleCpu(300);
-  };
-  // 裏で動かせない環境 (ファイルを直接開いた場合など) では、画面側で考える
-  const thinkHere = () => {
-    if (id !== cpuRequestId) return;
-    cpuWorker = null;
-    setTimeout(() => { if (id === cpuRequestId) finish(window.HoshiCPU.decide(level, game)); }, 30);
-  };
-
-  try {
-    if (!cpuWorker) cpuWorker = new Worker(`js/ai-worker.js?v=${APP_VERSION}`);
-    cpuWorker.onmessage = e => {
-      if (e.data.id !== id) return;
-      if (e.data.error) thinkHere(); else finish(e.data.move);
-    };
-    cpuWorker.onerror = e => { e.preventDefault(); thinkHere(); };
-    cpuWorker.postMessage({ id, level, state: game });
-  } catch (err) { thinkHere(); }
+    scheduleAi(isHumanMode() ? 400 : 200);
+  }, err => {
+    if (s !== session) return;
+    thinking = false;
+    forfeit(player, err.reason || 'ai-error', err.detail || err);
+  });
 }
 
-function scheduleCpu(ms) {
-  if (game.result) return;
-  if (cpuTimeout) clearTimeout(cpuTimeout);
-  cpuTimeout = setTimeout(cpuTurn, ms);
+function scheduleAi(ms) {
+  if (game.result || !players[game.turn]) return;
+  if (nextTimer) clearTimeout(nextTimer);
+  nextTimer = setTimeout(aiTurn, ms);
 }
 
-function startGame() {
-  stopCpu();
-  gameMode   = document.getElementById('sel-mode').value;
-  humanColor = parseInt(document.getElementById('sel-color').value, 10);
+// 枠の選択を読み取る。2局セットの途中で設定を変えられても、始めたときの内容で打つ
+function readEntry(slot) {
+  const choice = gameMode === 'human-file' ? 'file' : document.getElementById(`sel-ai-${slot}`).value;
+  if (choice === 'file' && !slots[slot].code) throw new Error(`Choose a file for ${gameMode === 'human-file' ? 'the AI' : 'AI ' + (slot + 1)} first.`);
+  return Object.assign({ choice }, slots[slot]);
+}
+
+function makePlayer(entry) {
+  return entry.choice === 'file' ? window.HoshiPlayers.external(entry.code, entry.fileName, APP_VERSION)
+                                 : window.HoshiPlayers.builtin(entry.choice, APP_VERSION);
+}
+
+// 新しい1局を始める。newPlayers は [黒, 白]
+function beginGame(newPlayers) {
+  stopPlayers();
+  players = newPlayers;
+  names = players.map(p => (p ? p.name : 'Human'));
   const starExpiry = parseInt(document.querySelector('input[name=expire]:checked').value, 10);
-
   startedAt = new Date();
   game = Rules.createGame({ starExpiry });
   lastMove = null; starPending = false; pendingStarColor = null;
-  hidePicker(); refresh();
+  hidePicker(); hideRecord();
+  loading = true;
+  refresh();
+  setStatusText('Loading AI…');
+  const s = session;
+  Promise.all(players.map((p, color) => (p ? p.ready().catch(e => { throw { color, detail: e.detail }; }) : null))).then(() => {
+    if (s !== session) return;
+    loading = false;
+    names = players.map(p => (p ? p.name : 'Human'));
+    refresh();
+    scheduleAi(300);
+  }, e => {
+    if (s !== session) return;
+    stopPlayers();
+    players = [null, null];
+    match = null;
+    loading = true;   // 次に Start するまで、盤は触れない
+    setStatusText(`⛔ Could not load ${e.color === BLACK ? 'Black' : 'White'} AI: ${e.detail}`);
+  });
+}
 
-  if (!isHumanMode() || humanColor === WHITE) scheduleCpu(300);
+// 1局目は枠1が黒、2局目は枠2が黒
+function playMatchGame() {
+  nextTimer = null;
+  const first = match.played % 2;
+  const next = [makePlayer(match.entries[first]), makePlayer(match.entries[1 - first])];
+  beginGame(next);
+}
+
+function startGame() {
+  stopPlayers();
+  gameMode   = document.getElementById('sel-mode').value;
+  humanColor = parseInt(document.getElementById('sel-color').value, 10);
+  timeLimitMs = parseInt(document.getElementById('sel-time').value, 10) * 1000;
+  match = null;
+  try {
+    if (gameMode === 'ai-match') {
+      match = { total: parseInt(document.getElementById('sel-games').value, 10), played: 0, results: [], entries: [readEntry(0), readEntry(1)] };
+      playMatchGame();
+    } else {
+      const ai = gameMode === 'human-file' ? makePlayer(readEntry(0)) : window.HoshiPlayers.builtin(gameMode.slice('human-'.length), APP_VERSION);
+      beginGame(humanColor === BLACK ? [null, ai] : [ai, null]);
+    }
+  } catch (e) {
+    match = null;
+    players = [null, null];
+    game = Rules.createGame(); lastMove = null; loading = true;
+    refresh();
+    setStatusText('⛔ ' + e.message);
+  }
+  renderResults();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  AI対局の設定と結果
+// ═══════════════════════════════════════════════════════════
+function updateModeUI() {
+  const mode = document.getElementById('sel-mode').value;
+  const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
+  show('row-color', mode !== 'ai-match');
+  show('ai-card', mode === 'ai-match' || mode === 'human-file');
+  show('ai-slot-1', mode === 'ai-match');
+  show('row-games', mode === 'ai-match');
+  for (const slot of [0, 1]) {
+    const isFile = mode === 'human-file' || document.getElementById(`sel-ai-${slot}`).value === 'file';
+    show(`row-ai-choice-${slot}`, mode === 'ai-match');
+    show(`row-ai-file-${slot}`, isFile);
+  }
+}
+
+for (const slot of [0, 1]) {
+  document.getElementById(`sel-ai-${slot}`).addEventListener('change', updateModeUI);
+  document.getElementById(`file-ai-${slot}`).addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const label = document.getElementById(`name-ai-${slot}`);
+    file.text().then(code => {
+      slots[slot] = { code, fileName: file.name };
+      label.textContent = '✅ ' + file.name;
+    }, () => { label.textContent = '⛔ Could not read this file.'; });
+  });
+}
+document.getElementById('sel-mode').addEventListener('change', updateModeUI);
+
+function renderResults() {
+  const box = document.getElementById('match-results');
+  box.textContent = '';
+  if (!match) return;
+  match.results.forEach((r, i) => {
+    const row = document.createElement('div');
+    row.className = 'setting-row';
+    const text = document.createElement('span');
+    const res = r.game.result;
+    const score = res.score ? `${res.score.black}-${res.score.white}` : res.reason;
+    text.textContent = `Game ${i + 1}: ⚫ ${r.names[BLACK]} vs ⚪ ${r.names[WHITE]} — ${res.winner === null ? 'Draw' : r.names[res.winner] + (res.winner === BLACK ? ' (⚫)' : ' (⚪)') + ' wins'} ${score}`;
+    text.style.fontSize = '0.8rem';
+    const btn = document.createElement('button');
+    btn.className = 'action'; btn.textContent = 'Record';
+    btn.addEventListener('click', () => { recordOf = r; if (showRecord()) document.getElementById('record-preview').scrollIntoView({ block: 'center' }); });
+    row.append(text, btn);
+    box.append(row);
+  });
 }
 
 // ═══════════════════════════════════════════════════════════
 //  棋譜 (作り方は record.js)
 // ═══════════════════════════════════════════════════════════
-function playerNames() {
-  if (gameMode === 'cpu-advanced-expert') return { black: 'CPU Advanced', white: 'CPU Expert' };
-  const level = gameMode.slice('human-'.length);
-  const cpu = 'CPU ' + level[0].toUpperCase() + level.slice(1);
-  return humanColor === BLACK ? { black: 'Human', white: cpu } : { black: cpu, white: 'Human' };
+let recordOf = null;   // 結果一覧から選んだ対局。null なら今の対局
+
+function hideRecord() {
+  recordOf = null;
+  document.getElementById('record-preview').classList.remove('visible');
+  setRecordMsg('', false);
 }
 
 function buildRecord() {
-  const names = playerNames();
-  const info = { black: names.black, white: names.white, app: APP_VERSION, date: startedAt };
+  const r = recordOf || { game, names, startedAt };
+  const info = { black: r.names[BLACK], white: r.names[WHITE], app: APP_VERSION, date: r.startedAt };
   const isSGF = document.getElementById('sel-record').value === 'sgf';
-  const p = n => String(n).padStart(2, '0');
-  const stamp = `${startedAt.getFullYear()}${p(startedAt.getMonth() + 1)}${p(startedAt.getDate())}_${p(startedAt.getHours())}${p(startedAt.getMinutes())}`;
+  const p = n => String(n).padStart(2, '0'), d = r.startedAt;
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
   return {
-    text: isSGF ? window.HoshiRecord.toSGF(game, info) : window.HoshiRecord.toText(game, info),
-    name: `Hoshigo_${stamp}_${names.black}-${names.white}`.replace(/ /g, '_') + (isSGF ? '.sgf' : '.hgpn.txt')
+    text: isSGF ? window.HoshiRecord.toSGF(r.game, info) : window.HoshiRecord.toText(r.game, info),
+    name: `Hoshigo_${stamp}_${info.black}-${info.white}`.replace(/[^\p{L}\p{N}._-]+/gu, '_') + (isSGF ? '.sgf' : '.hgpn.txt')
   };
 }
 
@@ -406,11 +538,12 @@ function setRecordMsg(msg, isError) {
 
 // 棋譜を作って表示する。まだ1手もなければ null
 function showRecord() {
-  if (game.log.length === 0) { setRecordMsg('No moves recorded.', true); return null; }
+  const target = recordOf ? recordOf.game : game;
+  if (target.log.length === 0 && !target.result) { setRecordMsg('No moves recorded.', true); return null; }
   const rec = buildRecord();
   const ta = document.getElementById('record-preview');
   ta.value = rec.text; ta.classList.add('visible');
-  setRecordMsg(game.result ? 'Record generated.' : 'Record generated (game not finished).', false);
+  setRecordMsg(target.result ? 'Record generated.' : 'Record generated (game not finished).', false);
   return rec;
 }
 
@@ -451,7 +584,7 @@ canvas.addEventListener('click', e => {
   const { x, y } = screenToBoard(e.clientX, e.clientY);
   if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return;
   const move = starPending ? { type: 'star', x, y, color: pendingStarColor } : { type: 'place', x, y };
-  if (play(move)) scheduleCpu(400);
+  if (play(move)) scheduleAi(400);
 });
 
 canvas.addEventListener('mousemove', e => {
@@ -481,7 +614,7 @@ document.getElementById('star-pick-white').addEventListener('click', () => pickS
 document.getElementById('star-pick-cancel').addEventListener('click', cancelStar);
 document.getElementById('overlay').addEventListener('click', cancelStar);
 
-document.getElementById('btn-pass').addEventListener('click', () => { if (isHumanTurn() && play({ type: 'pass' })) scheduleCpu(400); });
+document.getElementById('btn-pass').addEventListener('click', () => { if (isHumanTurn() && play({ type: 'pass' })) scheduleAi(400); });
 document.getElementById('btn-resign').addEventListener('click', () => { if (isHumanTurn()) play({ type: 'resign' }); });
 document.getElementById('btn-reset').addEventListener('click', startGame);
 document.getElementById('btn-start').addEventListener('click', startGame);
@@ -490,6 +623,7 @@ document.getElementById('btn-detail-toggle').addEventListener('click', () => {
   document.getElementById('detail-arrow').classList.toggle('open', isOpen);
 });
 
+updateModeUI();
 startGame();
 
 } catch (initErr) { showFatalError(initErr.message || String(initErr)); }
