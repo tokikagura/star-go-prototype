@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  星囲碁 / Hoshi Go Test Type v1.10.0
+  星囲碁 / Hoshi Go Test Type v1.10.1
   Concept & Design: 刻神楽 (_tokikagura)
   Implementation support: AI-assisted prototyping
   
@@ -13,14 +13,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>星囲碁 | Hoshi Go Test Type v1.10.0</title>
-  <link rel="stylesheet" href="css/style.css?v=1.10.0">
+  <title>星囲碁 | Hoshi Go Test Type v1.10.1</title>
+  <link rel="stylesheet" href="css/style.css?v=1.10.1">
 </head>
 <body>
 <div id="app">
 
   <!-- Test Type Header Designation -->
-  <div id="title-bar">★ 星囲碁 | Hoshi Go v1.10.0</div>
+  <div id="title-bar">★ 星囲碁 | Hoshi Go v1.10.1</div>
   <div id="test-version-tag">⚠️ Early Test Version. AI is being improved. Feedback welcome.</div>
 
   <!-- Game Status -->
@@ -79,7 +79,7 @@
         <div id="ai-card">
           <div id="ai-slot-0">
             <div class="setting-row" id="row-ai-choice-0">
-              <label for="sel-ai-0">AI 1:</label>
+              <label for="sel-ai-0" id="label-ai-0">⚫ Black:</label>
               <select id="sel-ai-0"><option value="advanced" selected>CPU Advanced</option><option value="expert">CPU Expert</option><option value="classic">CPU Classic</option><option value="file">AI file…</option></select>
             </div>
             <div class="setting-row" id="row-ai-file-0">
@@ -89,7 +89,7 @@
           </div>
           <div id="ai-slot-1">
             <div class="setting-row" id="row-ai-choice-1">
-              <label for="sel-ai-1">AI 2:</label>
+              <label for="sel-ai-1">⚪ White:</label>
               <select id="sel-ai-1"><option value="advanced">CPU Advanced</option><option value="expert" selected>CPU Expert</option><option value="classic">CPU Classic</option><option value="file">AI file…</option></select>
             </div>
             <div class="setting-row" id="row-ai-file-1">
@@ -97,12 +97,8 @@
               <span id="name-ai-1" style="font-size:0.78rem;color:#80c080;word-break:break-all;"></span>
             </div>
           </div>
-          <div class="setting-row" id="row-games">
-            <label for="sel-games">Games:</label>
-            <select id="sel-games">
-              <option value="2" selected>2 (swap colors)</option>
-              <option value="1">1 (AI 1 is Black)</option>
-            </select>
+          <div class="setting-row" id="row-swap">
+            <button class="action" id="btn-swap">⇅ Swap Black / White</button>
           </div>
           <div class="setting-row">
             <label for="sel-time">Time per move (AI files):</label>
@@ -185,10 +181,10 @@
 </div>
 
 <!-- 読み込む順番: 審判 → 棋譜 → CPU → 対局者 → 画面 -->
-<script src="js/rules.js?v=1.10.0"></script>
-<script src="js/record.js?v=1.10.0"></script>
-<script src="ai/cpu.js?v=1.10.0"></script>
-<script src="js/players.js?v=1.10.0"></script>
-<script src="js/ui.js?v=1.10.0"></script>
+<script src="js/rules.js?v=1.10.1"></script>
+<script src="js/record.js?v=1.10.1"></script>
+<script src="ai/cpu.js?v=1.10.1"></script>
+<script src="js/players.js?v=1.10.1"></script>
+<script src="js/ui.js?v=1.10.1"></script>
 </body>
 </html>
