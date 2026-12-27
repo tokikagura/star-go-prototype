@@ -1,1 +1,303 @@
+/* ════════════════════════════════
+   Reset & Base
+════════════════════════════════ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
+body {
+  font-family: 'Courier New', monospace;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  min-height: 100vh;
+  padding: 10px;
+  padding-bottom: 120px;
+  overflow-y: auto;
+}
+
+/* ════════════════════════════════
+   Layout: Main Column
+════════════════════════════════ */
+#app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 520px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* ════════════════════════════════
+   Title & Subtitle Bar
+════════════════════════════════ */
+#title-bar {
+  font-size: 1.1rem;
+  color: #ffd700;
+  letter-spacing: 2px;
+  text-align: center;
+  padding-top: 2px;
+}
+#test-version-tag {
+  font-size: 0.72rem;
+  color: #aaa;
+  text-align: center;
+  margin-bottom: 2px;
+  letter-spacing: 0.5px;
+}
+
+/* ════════════════════════════════
+   Status Bar
+════════════════════════════════ */
+#status-bar {
+  width: 100%;
+  font-size: 0.95rem;
+  padding: 8px 14px;
+  background: #0f3460;
+  border-radius: 6px;
+  min-height: 2.2em;
+  text-align: center;
+}
+#status-bar span { font-weight: bold; color: #ffd700; }
+
+/* ════════════════════════════════
+   Goban Board
+════════════════════════════════ */
+#board-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+#board-canvas {
+  display: block;
+  width: min(94vw, 520px);
+  height: auto;
+  cursor: crosshair;
+  border: 2px solid #555;
+  border-radius: 4px;
+  touch-action: none;
+}
+
+/* ════════════════════════════════
+   Star Stone Panel
+════════════════════════════════ */
+#star-panel {
+  width: 100%;
+  background: #16213e;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.star-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.star-badge {
+  font-size: 1.4rem;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.2s, text-shadow 0.2s;
+  line-height: 1;
+}
+.star-badge.used   { opacity: 0.25; cursor: default; }
+.star-badge.active { text-shadow: 0 0 10px gold; }
+.star-label        { font-size: 0.8rem; color: #bbb; }
+
+/* ════════════════════════════════
+   Main Action Buttons
+════════════════════════════════ */
+#main-btns {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+#main-btns button { flex: 1; }
+
+/* ════════════════════════════════
+   Button Common Styles
+════════════════════════════════ */
+button.action {
+  padding: 9px 10px;
+  border: 1px solid #555;
+  border-radius: 5px;
+  background: #2a2a4a;
+  color: #e0e0e0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.85rem;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+button.action:hover  { background: #3a3a6a; }
+button.action:active { background: #4a4a8a; }
+button.action.primary { background: #0f3460; border-color: #4a7abc; color: #fff; }
+button.action.danger  { background: #5a1a1a; border-color: #aa4444; color: #fff; }
+
+/* ════════════════════════════════
+   Collapsible Details Section
+════════════════════════════════ */
+#detail-section {
+  width: 100%;
+}
+
+#btn-detail-toggle {
+  width: 100%;
+  padding: 9px;
+  background: #1e2a4a;
+  border: 1px solid #3a4a6a;
+  border-radius: 6px;
+  color: #aac4ff;
+  font-family: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.15s;
+}
+#btn-detail-toggle:hover { background: #263562; }
+#detail-arrow { transition: transform 0.25s; display: inline-block; }
+#detail-arrow.open { transform: rotate(180deg); }
+
+#detail-content {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+#detail-content.open { display: flex; }
+
+/* ────── Card Blocks ────── */
+.card {
+  background: #16213e;
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+.card h2 {
+  font-size: 0.8rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+/* ────── Stats Grid ────── */
+#stats-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  font-size: 0.82rem;
+}
+#stats-grid .key { color: #888; white-space: nowrap; }
+#stats-grid .val { color: #ffd700; }
+
+/* ────── Move Log ────── */
+#move-log {
+  font-size: 0.78rem;
+  max-height: 240px;
+  overflow-y: auto;
+  line-height: 1.7;
+  color: #bbb;
+  -webkit-overflow-scrolling: touch;
+}
+#move-log .star-move { color: #ffd700; }
+#move-log .pass-move { color: #80c080; }
+
+/* ────── Settings ────── */
+select {
+  background: #2a2a4a;
+  color: #e0e0e0;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 0.82rem;
+}
+input[type=radio] { accent-color: #ffd700; }
+label { font-size: 0.82rem; cursor: pointer; }
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0;
+  flex-wrap: wrap;
+}
+
+/* ════════════════════════════════
+   Star Stone Color Picker Popup
+════════════════════════════════ */
+#star-picker {
+  display: none;
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: #16213e;
+  border: 2px solid #ffd700;
+  border-radius: 10px;
+  padding: 16px 20px;
+  z-index: 200;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.7);
+  text-align: center;
+  min-width: 220px;
+}
+#star-picker.visible { display: block; }
+#star-picker p { font-size: 0.9rem; margin-bottom: 12px; color: #ccc; }
+#star-picker .pick-row { display: flex; gap: 10px; justify-content: center; }
+#star-picker button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-family: inherit;
+  font-weight: bold;
+}
+#star-pick-black  { background: #222; color: #fff; border: 2px solid #555 !important; }
+#star-pick-white  { background: #eee; color: #000; border: 2px solid #aaa !important; }
+#star-pick-cancel { background: #444; color: #eee; margin-top: 10px; width: 100%; }
+
+/* ════════════════════════════════
+   Overlay Background
+════════════════════════════════ */
+#overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(0,0,0,0.5);
+  z-index: 190;
+}
+#overlay.visible { display: block; }
+
+/* ════════════════════════════════
+   SGF Preview Textarea
+════════════════════════════════ */
+#sgf-preview {
+  display: none;
+  width: 100%;
+  min-height: 120px;
+  max-height: 200px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #0d1527;
+  color: #b8ffb8;
+  border: 1px solid #3a5a3a;
+  border-radius: 4px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  resize: vertical;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  -webkit-touch-callout: default;
+  word-break: break-all;
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#sgf-preview.visible { display: block; }
