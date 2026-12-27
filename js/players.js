@@ -13,6 +13,19 @@
 const LOAD_LIMIT_MS = 5000;
 const failure = (reason, detail) => ({ reason, detail });
 
+// 考える時間の時計。ページが止まっていた時間 (画面を消した、別のアプリに移った等) は数えない。
+function startClock(limitMs, onTimeout) {
+  const TICK = 200;
+  let used = 0, last = performance.now();
+  const timer = setInterval(() => {
+    const now = performance.now(), gap = now - last;
+    last = now;
+    used += document.hidden ? 0 : Math.min(gap, TICK * 3);
+    if (used >= limitMs) { clearInterval(timer); onTimeout(); }
+  }, TICK);
+  return { stop: () => clearInterval(timer) };
+}
+
 // 内蔵CPU。裏で動かせない環境では画面側で考える。時間制限はない。
 function builtin(level, version) {
   let worker = null, noWorker = false, seq = 0;
@@ -42,7 +55,7 @@ function builtin(level, version) {
 
 // 読み込んだAI。1局ごとに作り直すので、前の対局の記憶は残らない。
 function external(code, fileName, version) {
-  let worker = null, seq = 0;
+  let worker = null, seq = 0, clock = null;
   const player = {
     name: fileName,
     ready: () => new Promise((resolve, reject) => {
@@ -61,18 +74,19 @@ function external(code, fileName, version) {
     think(state, limitMs) {
       const id = ++seq;
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { player.stop(); reject(failure('timeout', `over ${limitMs / 1000}s`)); }, limitMs);
-        worker.onerror = e => { e.preventDefault(); clearTimeout(timer); reject(failure('ai-error', e.message || 'error')); };
+        if (clock) clock.stop();
+        clock = startClock(limitMs, () => { player.stop(); reject(failure('timeout', `over ${limitMs / 1000}s`)); });
+        worker.onerror = e => { e.preventDefault(); if (clock) clock.stop(); reject(failure('ai-error', e.message || 'error')); };
         worker.onmessage = e => {
           if (e.data.id !== id) return;
-          clearTimeout(timer);
+          if (clock) clock.stop();
           if (e.data.type === 'move') resolve(e.data.move); else reject(failure('ai-error', e.data.error || 'error'));
         };
         const info = { color: state.turn, legal: root.HoshiRules.legalMoves(state), timeLimitMs: limitMs };
         worker.postMessage({ type: 'think', id, state, info });
       });
     },
-    stop() { seq++; if (worker) { worker.terminate(); worker = null; } }
+    stop() { seq++; if (clock) { clock.stop(); clock = null; } if (worker) { worker.terminate(); worker = null; } }
   };
   return player;
 }

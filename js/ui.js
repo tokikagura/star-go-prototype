@@ -27,7 +27,7 @@ try {
 if (!window.HoshiRules) throw new Error('js/rules.js was not loaded');
 if (!window.HoshiCPU) throw new Error('ai/cpu.js was not loaded');
 
-const APP_VERSION = '1.10.1';
+const APP_VERSION = '1.10.2';
 if (!window.HoshiPlayers) throw new Error('js/players.js was not loaded');
 if (!window.HoshiRecord) throw new Error('js/record.js was not loaded');
 const Rules = window.HoshiRules;
