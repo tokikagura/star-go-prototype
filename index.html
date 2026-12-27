@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  星囲碁 / Hoshi Go Test Type v1.9.2
+  星囲碁 / Hoshi Go Test Type v1.10.0
   Concept & Design: 刻神楽 (_tokikagura)
   Implementation support: AI-assisted prototyping
   
@@ -13,14 +13,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>星囲碁 | Hoshi Go Test Type v1.9.2</title>
-  <link rel="stylesheet" href="css/style.css?v=1.9.2">
+  <title>星囲碁 | Hoshi Go Test Type v1.10.0</title>
+  <link rel="stylesheet" href="css/style.css?v=1.10.0">
 </head>
 <body>
 <div id="app">
 
   <!-- Test Type Header Designation -->
-  <div id="title-bar">★ 星囲碁 | Hoshi Go v1.9.2</div>
+  <div id="title-bar">★ 星囲碁 | Hoshi Go v1.10.0</div>
   <div id="test-version-tag">⚠️ Early Test Version. AI is being improved. Feedback welcome.</div>
 
   <!-- Game Status -->
@@ -65,23 +65,54 @@
             <option value="human-expert" selected>Human vs CPU [Expert]</option>
             <option value="human-advanced">Human vs CPU [Advanced]</option>
             <option value="human-classic">Human vs CPU [Classic]</option>
-            <option value="cpu-advanced-expert">CPU [Advanced] vs CPU [Expert]</option>
+            <option value="human-file">Human vs AI file</option>
+            <option value="ai-match">AI vs AI</option>
           </select>
         </div>
-        <div class="setting-row" id="row-cpu-level" style="display:none;">
-          <label>CPU Level:</label>
-          <span style="font-size:0.82rem;color:#aaa;">Classic / Advanced / Expert</span>
-        </div>
-        <div class="setting-row">
+        <div class="setting-row" id="row-color">
           <label>Your Color:</label>
           <select id="sel-color">
             <option value="0">黒 (Black)</option>
             <option value="1">白 (White)</option>
           </select>
         </div>
+        <div id="ai-card">
+          <div id="ai-slot-0">
+            <div class="setting-row" id="row-ai-choice-0">
+              <label for="sel-ai-0">AI 1:</label>
+              <select id="sel-ai-0"><option value="advanced" selected>CPU Advanced</option><option value="expert">CPU Expert</option><option value="classic">CPU Classic</option><option value="file">AI file…</option></select>
+            </div>
+            <div class="setting-row" id="row-ai-file-0">
+              <input type="file" id="file-ai-0" style="max-width:100%;font-size:0.78rem;">
+              <span id="name-ai-0" style="font-size:0.78rem;color:#80c080;word-break:break-all;"></span>
+            </div>
+          </div>
+          <div id="ai-slot-1">
+            <div class="setting-row" id="row-ai-choice-1">
+              <label for="sel-ai-1">AI 2:</label>
+              <select id="sel-ai-1"><option value="advanced">CPU Advanced</option><option value="expert" selected>CPU Expert</option><option value="classic">CPU Classic</option><option value="file">AI file…</option></select>
+            </div>
+            <div class="setting-row" id="row-ai-file-1">
+              <input type="file" id="file-ai-1" style="max-width:100%;font-size:0.78rem;">
+              <span id="name-ai-1" style="font-size:0.78rem;color:#80c080;word-break:break-all;"></span>
+            </div>
+          </div>
+          <div class="setting-row" id="row-games">
+            <label for="sel-games">Games:</label>
+            <select id="sel-games">
+              <option value="2" selected>2 (swap colors)</option>
+              <option value="1">1 (AI 1 is Black)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label for="sel-time">Time per move (AI files):</label>
+            <select id="sel-time"><option value="3">3s</option><option value="5" selected>5s</option><option value="10">10s</option></select>
+          </div>
+        </div>
         <div style="margin-top:10px;">
           <button class="action primary" id="btn-start">Start Game</button>
         </div>
+        <div id="match-results" style="margin-top:10px;"></div>
       </div>
 
       <!-- Star Stone Expiry Rule -->
@@ -153,10 +184,11 @@
   <button id="star-pick-cancel">Cancel</button>
 </div>
 
-<!-- 読み込む順番: 審判 → 棋譜 → CPU → 画面 -->
-<script src="js/rules.js?v=1.9.2"></script>
-<script src="js/record.js?v=1.9.2"></script>
-<script src="ai/cpu.js?v=1.9.2"></script>
-<script src="js/ui.js?v=1.9.2"></script>
+<!-- 読み込む順番: 審判 → 棋譜 → CPU → 対局者 → 画面 -->
+<script src="js/rules.js?v=1.10.0"></script>
+<script src="js/record.js?v=1.10.0"></script>
+<script src="ai/cpu.js?v=1.10.0"></script>
+<script src="js/players.js?v=1.10.0"></script>
+<script src="js/ui.js?v=1.10.0"></script>
 </body>
 </html>
