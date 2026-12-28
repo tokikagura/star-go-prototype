@@ -27,7 +27,7 @@ try {
 if (!window.HoshiRules) throw new Error('js/rules.js was not loaded');
 if (!window.HoshiCPU) throw new Error('ai/cpu.js was not loaded');
 
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 if (!window.HoshiPlayers) throw new Error('js/players.js was not loaded');
 if (!window.HoshiRecord) throw new Error('js/record.js was not loaded');
 const Rules = window.HoshiRules;
@@ -288,6 +288,7 @@ function resultText(r) {
 const ILLEGAL_TEXT = {
   'occupied': 'There is already a stone here.',
   'ko': 'Ko: you cannot play here this turn.',
+  'superko': 'This move would repeat an earlier board position.',
   'suicide': 'This stone would have no liberties.',
   'captures-own-stones': 'This Star Stone would capture your own stones.',
   'star-used': 'You have already used your Star Stone.',

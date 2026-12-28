@@ -1,6 +1,6 @@
 /*
  * 星囲碁 / Hoshi Go - 審判 (rules.js)
- * 対応ルール: ルールブック 1.1
+ * 対応ルール: ルールブック 1.2
  * Concept & Design: 刻神楽 (_tokikagura) / All Rights Reserved
  *
  * このファイルはルールの判定だけを行う。画面・音・AIの処理は書かない。
@@ -40,6 +40,11 @@
     let n = 0;
     for (const row of board) for (const v of row) if (v === EMPTY) n++;
     return n;
+  }
+
+  // 盤面を81文字にする。同じ盤面なら必ず同じ文字列になる (5.5)
+  function boardKey(board) {
+    return board.map(row => row.map(v => (v === EMPTY ? '.' : v)).join('')).join('');
   }
 
   // つながった石と呼吸点 (第4章)
@@ -86,8 +91,10 @@
   function createGame(options) {
     const expiry = options && options.starExpiry !== undefined ? options.starExpiry : EXPIRY_NONE;
     if (![EXPIRY_NONE, EXPIRY_EMPTY_25, EXPIRY_FIRST_PASS].includes(expiry)) throw new Error('unknown starExpiry: ' + expiry);
+    const board = Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY));
     return {
-      board: Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY)),
+      board,
+      history: [boardKey(board)], // これまでに現れた盤面 (今の盤面を含む)
       turn: BLACK,
       ko: null,
       moveCount: 0,               // パスを含む、両者合計の手数
@@ -121,6 +128,8 @@
     const r = putStone(state.board, move.x, move.y, stoneColor, state.ko);
     // 相手の色の星石が取るのは、必ず自分の石。この置き方は反則 (5.3)
     if (r.ok && stoneColor !== state.turn && r.captured.length > 0) return { ok: false, reason: 'captures-own-stones' };
+    // 前に現れた盤面に戻す手は反則 (5.5)。石を取らない手でも、取られた跡に打ち直すと戻ることがある
+    if (r.ok && state.history && state.history.includes(boardKey(r.board))) return { ok: false, reason: 'superko' };
     return r;
   }
 
@@ -189,6 +198,7 @@
       const r = tryStone(state, move);
       const gone = new Set(r.captured.map(([x, y]) => y * SIZE + x));
       next.board = r.board;
+      next.history = (state.history || [boardKey(state.board)]).concat(boardKey(r.board));
       next.ko = r.ko;
       next.consecutivePasses = 0;
       next.stars = state.stars.filter(s => !gone.has(s.y * SIZE + s.x));
@@ -233,7 +243,7 @@
   function coordName(x, y) { return COLS[x] + (SIZE - y); }
 
   const api = {
-    RULES_VERSION: '1.1',
+    RULES_VERSION: '1.2',
     SIZE, BLACK, WHITE, EMPTY, MAX_MOVES, BIG_CAPTURE,
     EXPIRY_NONE, EXPIRY_EMPTY_25, EXPIRY_FIRST_PASS,
     createGame, checkMove, play, legalMoves, canUseStar, score,
