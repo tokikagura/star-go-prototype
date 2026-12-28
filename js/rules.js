@@ -1,6 +1,6 @@
 /*
  * 星囲碁 / Hoshi Go - 審判 (rules.js)
- * 対応ルール: ルールブック 1.0
+ * 対応ルール: ルールブック 1.1
  * Concept & Design: 刻神楽 (_tokikagura) / All Rights Reserved
  *
  * このファイルはルールの判定だけを行う。画面・音・AIの処理は書かない。
@@ -21,6 +21,7 @@
   const WHITE = 1;
   const EMPTY = -1;
   const MAX_MOVES = 200;
+  const BIG_CAPTURE = 20;       // 一手でこの数以上取り、得点でも上回れば終局 (7.1)
 
   // 星石の期限 (ルールブック 6.4)
   const EXPIRY_NONE = 0;        // 期限なし
@@ -198,6 +199,10 @@
         entry.color = move.color;
       }
       next.log = state.log.concat(entry);
+      if (r.captured.length >= BIG_CAPTURE) {
+        const result = scoredResult(next.board, 'big-capture');
+        if (result.winner === player) next.result = result;
+      }
     }
 
     if (!next.result && next.moveCount >= MAX_MOVES) next.result = scoredResult(next.board, 'move-limit');
@@ -228,8 +233,8 @@
   function coordName(x, y) { return COLS[x] + (SIZE - y); }
 
   const api = {
-    RULES_VERSION: '1.0',
-    SIZE, BLACK, WHITE, EMPTY, MAX_MOVES,
+    RULES_VERSION: '1.1',
+    SIZE, BLACK, WHITE, EMPTY, MAX_MOVES, BIG_CAPTURE,
     EXPIRY_NONE, EXPIRY_EMPTY_25, EXPIRY_FIRST_PASS,
     createGame, checkMove, play, legalMoves, canUseStar, score,
     getGroup, neighbors, countEmpty, coordName

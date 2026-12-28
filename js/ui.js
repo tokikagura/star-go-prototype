@@ -27,7 +27,7 @@ try {
 if (!window.HoshiRules) throw new Error('js/rules.js was not loaded');
 if (!window.HoshiCPU) throw new Error('ai/cpu.js was not loaded');
 
-const APP_VERSION = '1.10.2';
+const APP_VERSION = '1.11.0';
 if (!window.HoshiPlayers) throw new Error('js/players.js was not loaded');
 if (!window.HoshiRecord) throw new Error('js/record.js was not loaded');
 const Rules = window.HoshiRules;
@@ -279,7 +279,8 @@ function resultText(r) {
   const win = r.winner === BLACK ? 'Black' : 'White', lose = r.winner === BLACK ? 'White' : 'Black';
   if (r.reason === 'resign') return `${win} wins by resignation`;
   if (FORFEIT_TEXT[r.reason]) return `${win} wins. ${lose} ${FORFEIT_TEXT[r.reason]} (${r.detail})`;
-  const head = r.reason === 'move-limit' ? `${Rules.MAX_MOVES}-move limit` : 'Both passed';
+  const head = r.reason === 'move-limit' ? `${Rules.MAX_MOVES}-move limit`
+             : r.reason === 'big-capture' ? `${Rules.BIG_CAPTURE}+ stones captured at once` : 'Both passed';
   const tail = r.winner === null ? 'Draw!' : `🏆 ${win} wins!`;
   return `${head} (Black: ${r.score.black} | White: ${r.score.white}). ${tail}`;
 }
